@@ -12,6 +12,7 @@ export interface AppContext {
   realtime: RealtimeHub;
   payments: PaymentAdapter;
   notifications: NotificationAdapter;
+  persist?: () => Promise<void>;
 }
 
 export function newId(prefix: string): string {

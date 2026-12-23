@@ -35,7 +35,12 @@ export function runEscalationSweep(ctx: AppContext): number {
 
 export function startEscalationWatcher(ctx: AppContext): () => void {
   const timer = setInterval(() => {
-    runEscalationSweep(ctx);
+    const escalated = runEscalationSweep(ctx);
+    if (escalated > 0 && ctx.persist) {
+      ctx.persist().catch((err) => {
+        console.error('[escalation] failed to persist escalated requests:', err);
+      });
+    }
   }, ctx.config.escalationIntervalMs);
   timer.unref();
   return () => clearInterval(timer);

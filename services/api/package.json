@@ -9,17 +9,21 @@
     "start": "node dist/server.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "tsc -p tsconfig.json --noEmit",
-    "test": "node --test dist/**/*.test.js"
+    "test": "node --test dist/**/*.test.js",
+    "db:migrate": "node dist/adapters/db/postgres/cli.js migrate",
+    "db:seed": "node dist/adapters/db/postgres/cli.js seed"
   },
   "dependencies": {
     "@fastify/cors": "^10.0.1",
     "@rms/shared": "workspace:*",
     "fastify": "^5.1.0",
+    "pg": "^8.13.1",
     "ws": "^8.18.0",
     "zod": "^3.23.8"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
+    "@types/pg": "^8.11.10",
     "@types/ws": "^8.5.13",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2"

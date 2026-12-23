@@ -1,4 +1,21 @@
 services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres_dev_password
+      POSTGRES_DB: restaurant
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d restaurant"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   api:
     build:
       context: ../..
@@ -11,6 +28,12 @@ services:
       - API_HOST=0.0.0.0
       - API_PORT=4000
       - WEB_ORIGIN=*
+      - DB_ADAPTER=postgres
+      - DATABASE_URL=postgres://postgres:postgres_dev_password@postgres:5432/restaurant
+      - DB_AUTO_MIGRATE=true
+    depends_on:
+      postgres:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "node", "infra/scripts/healthcheck.mjs"]
       interval: 15s
@@ -25,3 +48,6 @@ services:
     command: ["python3", "src/simulator/runner.py", "--api-url", "http://api:4000/v1/entry/events", "--interval", "15"]
     depends_on:
       - api
+
+volumes:
+  pgdata:

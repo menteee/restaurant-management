@@ -30,6 +30,21 @@ services/vision   Optional Python edge worker for camera/sensor entry & occupanc
 infra/            Local Docker setup, environment templates, and helper scripts
 ```
 
+## Database (PostgreSQL — ₹0 Free Setup)
+
+The backend uses a normalized **PostgreSQL** schema (`services/api/src/adapters/db/postgres/`) with automatic versioned migrations, idempotent seeding, and ACID write-through persistence (while keeping `DB_ADAPTER=memory` available for zero-DB unit tests).
+
+```bash
+# Option A: Free local PostgreSQL via Docker
+pnpm db:up          # starts postgres:16-alpine on localhost:5432
+pnpm db:migrate     # runs versioned SQL migrations
+pnpm db:seed        # seeds Rasoi Flow sample data (idempotent)
+
+# Option B: Free cloud PostgreSQL (Neon / Supabase)
+# Set DATABASE_URL="postgres://...?sslmode=require" in .env
+```
+
 ## Status
 
-Architecture and repository structure scaffolded. Application implementation is ready to begin once stack and deployment preferences are finalized.
+All monorepo modules (`packages/shared`, `packages/ui`, `services/api`, `services/vision`, `apps/web`, and `infra`) are implemented with PostgreSQL persistence.
+
