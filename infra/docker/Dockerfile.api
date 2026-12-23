@@ -1,0 +1,20 @@
+FROM node:22-alpine AS base
+RUN corepack enable && corepack prepare pnpm@9.15.0 --activate
+WORKDIR /app
+
+COPY package.json pnpm-workspace.yaml ./
+COPY packages/shared/package.json packages/shared/
+COPY packages/ui/package.json packages/ui/
+COPY services/api/package.json services/api/
+COPY apps/web/package.json apps/web/
+
+RUN pnpm install --frozen-lockfile=false
+
+COPY packages/shared packages/shared
+COPY services/api services/api
+COPY infra/scripts infra/scripts
+
+RUN pnpm --filter @rms/shared build && pnpm --filter @rms/api build
+
+EXPOSE 4000
+CMD ["node", "services/api/dist/server.js"]

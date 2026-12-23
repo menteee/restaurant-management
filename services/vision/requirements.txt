@@ -1,0 +1,4 @@
+# No third-party packages required for simulator mode (Python 3.12 stdlib).
+# Optional edge camera dependencies (install on Jetson / Raspberry Pi / mini-PC):
+# opencv-python-headless>=4.10.0
+# ultralytics>=8.3.0

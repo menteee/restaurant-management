@@ -8,10 +8,14 @@
     "node": ">=20"
   },
   "scripts": {
-    "dev": "pnpm -r --parallel dev",
-    "build": "pnpm -r build",
-    "lint": "pnpm -r lint",
-    "typecheck": "pnpm -r typecheck",
-    "test": "pnpm -r test"
+    "dev": "pnpm --filter @rms/shared build && pnpm --filter @rms/ui build && pnpm --parallel --filter @rms/api --filter @rms/web dev",
+    "dev:api": "pnpm --filter @rms/shared build && pnpm --filter @rms/api dev",
+    "dev:web": "pnpm --filter @rms/shared build && pnpm --filter @rms/ui build && pnpm --filter @rms/web dev",
+    "dev:vision": "python3 services/vision/src/simulator/runner.py --interval 12",
+    "build": "pnpm --filter @rms/shared build && pnpm --filter @rms/ui build && pnpm --filter @rms/api build && pnpm --filter @rms/web build",
+    "typecheck": "pnpm --filter @rms/shared typecheck && pnpm --filter @rms/ui typecheck && pnpm --filter @rms/api typecheck && pnpm --filter @rms/web typecheck",
+    "lint": "pnpm typecheck",
+    "test": "pnpm --filter @rms/shared test && pnpm --filter @rms/api test",
+    "qr:manifest": "node infra/scripts/generate-qr-manifest.mjs"
   }
 }
