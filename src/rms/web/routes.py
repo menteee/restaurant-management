@@ -1,4 +1,4 @@
-"""Server-rendered Jinja2 routes and form handlers for all 5 restaurant surfaces."""
+"""Server-rendered Jinja2 routes for Customer Interface, Restaurant OS, TV displays & legacy form handlers."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -6,16 +6,15 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote
 
 from fastapi import APIRouter, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from ..context import AppContext, iso_now, new_id
-from ..modules.analytics import compute_analytics
-from ..modules.billing import _build_or_refresh_bill, _close_table_on_paid
+from ..modules.billing import _build_or_refresh_bill, _close_table_on_paid, build_invoice_payload
 from ..modules.entry import find_best_table
 from ..modules.tables import compute_occupancy
 from ..realtime import ROOM_DISPLAY_MENU, ROOM_DISPLAY_STATUS, ROOM_OPS_MANAGERS, ROOM_OPS_RUNNERS, room_station, room_table
-from ..shared.enums import PRIORITY_WEIGHT, REQUEST_META, REQUEST_PRIORITY_MAP, STATION_LABELS
+from ..shared.enums import REQUEST_META, REQUEST_PRIORITY_MAP, STATION_LABELS
 from ..shared.money import compute_tax_minor, format_money
 from ..shared.state_machines import can_transition_order_item, can_transition_table, derive_order_status_from_items
 
@@ -56,9 +55,71 @@ def build_web_router(ctx: AppContext) -> APIRouter:
     router = APIRouter(include_in_schema=False)
 
     @router.get("/")
-    async def root():
-        return RedirectResponse(url="/ops", status_code=302)
+    async def root(request: Request):
+        settings = ctx.store.branch.get("settings", {})
+        fb = ctx.store.feedback
+        avg_rating = round(sum(f["rating"] for f in fb) / len(fb), 1) if fb else 0
+        open_orders = sum(
+            1 for o in ctx.store.orders.values() if o["status"] in ("PENDING", "ACCEPTED", "PREPARING", "READY")
+        )
+        return templates.TemplateResponse(
+            request=request,
+            name="landing.html",
+            context={
+                "branch_name": ctx.store.branch["name"],
+                "tagline": settings.get("tagline", "Modern Dining Platform"),
+                "service_open": bool(settings.get("serviceOpen", True)),
+                "db_adapter": ctx.settings.db_adapter,
+                "occ": compute_occupancy(ctx),
+                "open_orders": open_orders,
+                "active_orders": open_orders,
+                "avg_rating": avg_rating,
+            },
+        )
 
+    # ---------- INTERFACE 1: CUSTOMER ----------
+    @router.get("/customer")
+    @router.get("/guest")
+    async def customer_page(request: Request, table: str = "", table_id: str = "", qr: str = ""):
+        return templates.TemplateResponse(
+            request=request,
+            name="customer.html",
+            context={
+                "branch_name": ctx.store.branch["name"],
+                "initial_table": table or table_id,
+                "initial_qr": qr,
+                "request_meta": REQUEST_META,
+            },
+        )
+
+    # ---------- INTERFACE 2: RESTAURANT ----------
+    @router.get("/restaurant")
+    @router.get("/ops")
+    async def restaurant_page(request: Request):
+        return templates.TemplateResponse(
+            request=request,
+            name="restaurant.html",
+            context={
+                "branch_name": ctx.store.branch["name"],
+                "db_adapter": ctx.settings.db_adapter,
+                "request_meta": REQUEST_META,
+            },
+        )
+
+    # ---------- PRINTABLE GST TAX INVOICE ----------
+    @router.get("/invoice/{bill_id}")
+    async def invoice_page(request: Request, bill_id: str):
+        bill = ctx.store.bills.get(bill_id)
+        if not bill:
+            return HTMLResponse("<h2>Invoice not found</h2>", status_code=404)
+        inv = build_invoice_payload(ctx, bill)
+        return templates.TemplateResponse(
+            request=request,
+            name="invoice.html",
+            context={"inv": inv},
+        )
+
+    # ---------- FULLSCREEN DEDICATED SCREENS ----------
     @router.get("/kiosk")
     async def kiosk_page(request: Request, msg: str = "", tone: str = "ok"):
         return templates.TemplateResponse(
@@ -69,29 +130,6 @@ def build_web_router(ctx: AppContext) -> APIRouter:
                 "occ": compute_occupancy(ctx),
                 "events": ctx.store.entry_events[:8],
                 "waitlist": [w for w in ctx.store.waitlist.values() if w["status"] in ("WAITING", "CALLED")],
-            },
-        )
-
-    @router.get("/guest")
-    async def guest_page(request: Request, table_id: str = "", msg: str = "", tone: str = "ok"):
-        tables = list(ctx.store.tables.values())
-        active = ctx.store.tables.get(table_id) or tables[0]
-        table_orders = [o for o in sorted(ctx.store.orders.values(), key=lambda x: x["placedAt"], reverse=True) if o["tableId"] == active["id"] and o["status"] != "CANCELLED"]
-        table_requests = [r for r in ctx.store.requests.values() if r["tableId"] == active["id"] and r["status"] not in ("RESOLVED", "CANCELLED")]
-        bill = _build_or_refresh_bill(ctx, active["currentSessionId"]) if active["currentSessionId"] else None
-        if bill and not bill["lineItems"]:
-            bill = None
-        return templates.TemplateResponse(
-            request=request,
-            name="guest.html",
-            context={
-                **_base_ctx(ctx, "guest", f"Table {active['code']} Menu", msg=msg, msg_tone=tone),
-                "tables": tables,
-                "active_table": active,
-                "menu_items": sorted(ctx.store.menu_items.values(), key=lambda m: m["sortOrder"]),
-                "table_orders": table_orders,
-                "table_requests": table_requests,
-                "bill": bill,
             },
         )
 
@@ -133,29 +171,7 @@ def build_web_router(ctx: AppContext) -> APIRouter:
             },
         )
 
-    @router.get("/ops")
-    async def ops_page(request: Request, msg: str = "", tone: str = "ok"):
-        open_reqs = sorted(
-            (r for r in ctx.store.requests.values() if r["status"] not in ("RESOLVED", "CANCELLED")),
-            key=lambda r: (0 if r["status"] == "ESCALATED" else 1, -PRIORITY_WEIGHT.get(r["priority"], 0), r["slaDueAt"]),
-        )
-        ready_orders = [o for o in ctx.store.orders.values() if o["status"] == "READY"]
-        return templates.TemplateResponse(
-            request=request,
-            name="ops.html",
-            context={
-                **_base_ctx(ctx, "ops", "Ops Console", msg=msg, msg_tone=tone),
-                "occ": compute_occupancy(ctx),
-                "analytics": compute_analytics(ctx),
-                "open_requests": open_reqs,
-                "ready_orders": ready_orders,
-                "tables": sorted(ctx.store.tables.values(), key=lambda t: t["code"]),
-                "categories": sorted(ctx.store.categories.values(), key=lambda c: c["sortOrder"]),
-                "menu_items": sorted(ctx.store.menu_items.values(), key=lambda m: m["sortOrder"]),
-            },
-        )
-
-    # ---------- HTML Form Action Handlers ----------
+    # ---------- HTML Form Action Handlers (backwards-compatible) ----------
     @router.post("/ui/kiosk/event")
     async def ui_kiosk_event(request: Request):
         form = await _parse_form(request)
@@ -226,99 +242,6 @@ def build_web_router(ctx: AppContext) -> APIRouter:
         await ctx.realtime.emit([ROOM_DISPLAY_STATUS, ROOM_OPS_MANAGERS], "waitlist.updated", {})
         return _redirect("/kiosk", f"Issued waitlist token {token_no}.")
 
-    @router.post("/ui/guest/order")
-    async def ui_guest_order(request: Request):
-        form = await _parse_form(request)
-        table = ctx.store.tables.get(form.get("table_id", ""))
-        item = ctx.store.menu_items.get(form.get("menu_item_id", ""))
-        qty = max(1, min(20, int(form.get("quantity", "1"))))
-        if not table or not item or not item["isAvailable"]:
-            return _redirect("/guest", "Dish is unavailable.", "error")
-        now = iso_now()
-        sid = table["currentSessionId"]
-        if not sid:
-            sid = new_id("ses")
-            ctx.store.sessions[sid] = {
-                "id": sid, "branchId": ctx.settings.branch_id, "tableId": table["id"],
-                "partySize": 2, "source": "QR_DIRECT", "status": "ACTIVE", "startedAt": now,
-                "endedAt": None, "tokenHash": sid, "createdAt": now, "updatedAt": now,
-            }
-            table["currentSessionId"] = sid
-            table["state"] = "OCCUPIED"
-            table["lastStateChangedAt"] = now
-            table["updatedAt"] = now
-
-        oid = new_id("ord")
-        onum = f"#{ctx.store.next_order_seq}"
-        ctx.store.next_order_seq += 1
-        sub = item["priceMinor"] * qty
-        tax = compute_tax_minor(sub, ctx.settings.tax_rate_bps)
-        est = (datetime.now(timezone.utc) + timedelta(minutes=item["prepTimeMin"])).isoformat().replace("+00:00", "Z")
-        ctx.store.orders[oid] = {
-            "id": oid, "branchId": ctx.settings.branch_id, "orderNumber": onum,
-            "sessionId": sid, "tableId": table["id"], "tableCode": table["code"],
-            "type": "DINE_IN", "status": "ACCEPTED", "notes": None,
-            "subtotalMinor": sub, "taxMinor": tax, "totalMinor": sub + tax,
-            "placedAt": now, "estimatedReadyAt": est, "readyAt": None, "servedAt": None,
-            "createdAt": now, "updatedAt": now,
-            "items": [{
-                "id": new_id("oi"), "orderId": oid, "menuItemId": item["id"],
-                "nameSnapshot": item["name"], "unitPriceMinor": item["priceMinor"],
-                "quantity": qty, "selectedModifiers": [], "station": item["station"],
-                "status": "QUEUED", "specialInstructions": None, "startedAt": None, "readyAt": None,
-            }],
-        }
-        ctx.flush()
-        await ctx.realtime.emit([room_station(item["station"]), ROOM_DISPLAY_STATUS, ROOM_OPS_RUNNERS, ROOM_OPS_MANAGERS, room_table(table["id"])], "order.created", {})
-        return _redirect(f"/guest?table_id={table['id']}", f"Order {onum} ({qty}× {item['name']}) sent to kitchen!")
-
-    @router.post("/ui/guest/request")
-    async def ui_guest_request(request: Request):
-        form = await _parse_form(request)
-        table = ctx.store.tables.get(form.get("table_id", ""))
-        rtype = form.get("req_type", "WATER")
-        note = form.get("note", "").strip() or None
-        if not table or rtype not in REQUEST_META:
-            return _redirect("/guest", "Invalid request.", "error")
-        dup = next((r for r in ctx.store.requests.values() if r["tableId"] == table["id"] and r["type"] == rtype and r["status"] not in ("RESOLVED", "CANCELLED")), None)
-        if dup:
-            return _redirect(f"/guest?table_id={table['id']}", f"{REQUEST_META[rtype]['short']} is already queued for Table {table['code']}.")
-        now = datetime.now(timezone.utc)
-        now_iso = now.isoformat().replace("+00:00", "Z")
-        sla_min = ctx.store.branch["settings"]["slaMinutesByRequest"].get(rtype, 4)
-        rid = new_id("req")
-        ctx.store.requests[rid] = {
-            "id": rid, "branchId": ctx.settings.branch_id, "tableId": table["id"],
-            "tableCode": table["code"], "sessionId": table["currentSessionId"],
-            "type": rtype, "priority": REQUEST_PRIORITY_MAP[rtype], "note": note,
-            "status": "OPEN", "assignedStaffId": None, "assignedStaffName": None,
-            "slaDueAt": (now + timedelta(minutes=sla_min)).isoformat().replace("+00:00", "Z"),
-            "acknowledgedAt": None, "resolvedAt": None, "escalatedAt": None,
-            "createdAt": now_iso, "updatedAt": now_iso,
-        }
-        if rtype == "BILL" and table["state"] == "OCCUPIED":
-            table["state"] = "BILL_REQUESTED"
-            table["updatedAt"] = now_iso
-        ctx.flush()
-        await ctx.realtime.emit([ROOM_OPS_RUNNERS, ROOM_OPS_MANAGERS, room_table(table["id"])], "request.created", {})
-        return _redirect(f"/guest?table_id={table['id']}", f"Alert sent: {REQUEST_META[rtype]['label']}.")
-
-    @router.post("/ui/guest/pay")
-    async def ui_guest_pay(request: Request):
-        form = await _parse_form(request)
-        bill = ctx.store.bills.get(form.get("bill_id", ""))
-        table_id = form.get("table_id", "")
-        if not bill:
-            return _redirect(f"/guest?table_id={table_id}", "No active bill found.", "error")
-        now = iso_now()
-        bill["paidMinor"] = bill["totalMinor"]
-        bill["status"] = "PAID"
-        await _close_table_on_paid(ctx, bill, now)
-        bill["updatedAt"] = now
-        ctx.flush()
-        await ctx.realtime.emit([ROOM_OPS_RUNNERS, ROOM_OPS_MANAGERS], "bill.updated", {})
-        return _redirect(f"/guest?table_id={table_id}", f"Demo bill settled! Table {bill['tableCode']} queued for cleaning.")
-
     @router.post("/ui/kds/item")
     async def ui_kds_item(request: Request):
         form = await _parse_form(request)
@@ -365,79 +288,5 @@ def build_web_router(ctx: AppContext) -> APIRouter:
             await ctx.realtime.broadcast_all("order.status_changed", {})
             return _redirect(redirect_to, f"{order['orderNumber']} marked {target}.")
         return _redirect(redirect_to)
-
-    @router.post("/ui/ops/request")
-    async def ui_ops_request(request: Request):
-        form = await _parse_form(request)
-        sr = ctx.store.requests.get(form.get("req_id", ""))
-        action = form.get("action", "resolve")
-        if sr:
-            now = iso_now()
-            if action == "claim":
-                sr["status"] = "ACKNOWLEDGED"
-                sr["assignedStaffName"] = "Priya (Runner)"
-                sr["acknowledgedAt"] = now
-            else:
-                sr["status"] = "RESOLVED"
-                sr["resolvedAt"] = now
-            sr["updatedAt"] = now
-            ctx.flush()
-            await ctx.realtime.broadcast_all("request.updated", {})
-            return _redirect("/ops", f"Table {sr['tableCode']} request {action}d.")
-        return _redirect("/ops")
-
-    @router.post("/ui/ops/table")
-    async def ui_ops_table(request: Request):
-        form = await _parse_form(request)
-        table = ctx.store.tables.get(form.get("table_id", ""))
-        nxt = form.get("state", "")
-        if table and can_transition_table(table["state"], nxt):
-            now = iso_now()
-            table["state"] = nxt
-            table["lastStateChangedAt"] = now
-            table["updatedAt"] = now
-            if nxt in ("AVAILABLE", "CLEANING"):
-                if table["currentSessionId"] and table["currentSessionId"] in ctx.store.sessions:
-                    ctx.store.sessions[table["currentSessionId"]]["status"] = "CLOSED"
-                    ctx.store.sessions[table["currentSessionId"]]["endedAt"] = now
-                table["currentSessionId"] = None
-            ctx.flush()
-            await ctx.realtime.broadcast_all("table.updated", {})
-            return _redirect("/ops", f"Table {table['code']} → {nxt.replace('_', ' ')}.")
-        return _redirect("/ops", "Invalid table transition.", "error")
-
-    @router.post("/ui/ops/menu-toggle")
-    async def ui_ops_menu_toggle(request: Request):
-        form = await _parse_form(request)
-        item = ctx.store.menu_items.get(form.get("item_id", ""))
-        if item:
-            item["isAvailable"] = form.get("is_available") == "true"
-            item["updatedAt"] = iso_now()
-            ctx.flush()
-            await ctx.realtime.emit([ROOM_DISPLAY_MENU, ROOM_OPS_MANAGERS], "menu.availability_changed", {})
-            return _redirect("/ops", f"{item['name']} marked {'Available' if item['isAvailable'] else 'Sold Out'}.")
-        return _redirect("/ops")
-
-    @router.post("/ui/ops/menu-add")
-    async def ui_ops_menu_add(request: Request):
-        form = await _parse_form(request)
-        name = form.get("name", "").strip()
-        if not name:
-            return _redirect("/ops", "Dish name required.", "error")
-        price_minor = max(100, int(form.get("price_rupees", "240")) * 100)
-        cat_id = form.get("category_id", next(iter(ctx.store.categories)))
-        now = iso_now()
-        mid = new_id("item")
-        ctx.store.menu_items[mid] = {
-            "id": mid, "branchId": ctx.settings.branch_id, "categoryId": cat_id,
-            "name": name, "description": "House special added from Ops Console.",
-            "priceMinor": price_minor, "station": form.get("station", "HOT"),
-            "prepTimeMin": 12, "dietaryTags": ["VEG"], "modifierGroups": [],
-            "isAvailable": True, "imageUrl": None, "sortOrder": len(ctx.store.menu_items) + 1,
-            "createdAt": now, "updatedAt": now,
-        }
-        ctx.flush()
-        await ctx.realtime.broadcast_all("menu.updated", {})
-        return _redirect("/ops", f"Published '{name}' to live menu.")
 
     return router

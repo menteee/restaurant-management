@@ -12,21 +12,21 @@
 </head>
 <body class="{{ 'dark' if dark else '' }}">
   <nav class="nav" aria-label="Primary surfaces">
-    <a class="brand" href="/ops">
+    <a class="brand" href="/">
       <span class="brand-mark">R</span>
       <div>
-        <span class="brand-name">Rasoi Flow</span>
-        <span class="brand-sub">Python Restaurant OS • {{ db_adapter }}</span>
+        <span class="brand-name">{{ branch_name }}</span>
+        <span class="brand-sub">Rasoi Flow • {{ db_adapter }}</span>
       </div>
     </a>
     <div class="tabs">
+      <a class="tab" href="/customer">Customer App</a>
+      <a class="tab" href="/restaurant">Restaurant OS</a>
       <a class="tab {{ 'active' if page == 'kiosk' else '' }}" href="/kiosk">Entry Kiosk</a>
-      <a class="tab {{ 'active' if page == 'guest' else '' }}" href="/guest">Guest Order</a>
       <a class="tab {{ 'active' if page == 'kds' else '' }}" href="/kds">Kitchen KDS</a>
       <a class="tab {{ 'active' if page == 'display' else '' }}" href="/display">Live Display</a>
-      <a class="tab {{ 'active' if page == 'ops' else '' }}" href="/ops">Ops Console{% if open_alert_count %} ({{ open_alert_count }}){% endif %}</a>
     </div>
-    <span class="live-pill"><span class="live-dot" id="ws-dot"></span><span id="ws-label">Live Sync</span></span>
+    <span class="live-pill"><span class="live-dot pulse" id="ws-dot"></span><span id="ws-label">Live Sync</span></span>
   </nav>
 
   <main class="container">
@@ -42,13 +42,15 @@
       var ws = new WebSocket(proto + '//' + location.host + '/ws?rooms=global');
       var dot = document.getElementById('ws-dot');
       var lbl = document.getElementById('ws-label');
-      ws.onopen = function () { if (lbl) lbl.textContent = 'Live Sync'; if (dot) dot.style.background = '#2f9b65'; };
-      ws.onclose = function () { if (lbl) lbl.textContent = 'Offline'; if (dot) dot.style.background = '#c98617'; };
+      ws.onopen = function () { if (lbl) lbl.textContent = 'Live Sync'; if (dot) dot.classList.remove('offline'); };
+      ws.onclose = function () { if (lbl) lbl.textContent = 'Offline'; if (dot) dot.classList.add('offline'); };
       ws.onmessage = function (ev) {
         try {
           var data = JSON.parse(ev.data);
-          if (data.event && data.event !== 'system.connected' && !window.__pauseAutoReload) {
-            setTimeout(function () { location.reload(); }, 180);
+          var ae = document.activeElement;
+          var typing = ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.tagName === 'SELECT');
+          if (data.event && data.event !== 'system.connected' && !window.__pauseAutoReload && !typing) {
+            setTimeout(function () { location.reload(); }, 200);
           }
         } catch (e) {}
       };

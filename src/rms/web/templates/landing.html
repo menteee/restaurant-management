@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rasoi Flow — Guest &amp; Restaurant Platform</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23a83f1e'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='Georgia,serif' font-size='18' font-weight='700' fill='%23fff'%3ER%3C/text%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,600;9..144,700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <div class="landing-wrap">
+    <header class="landing-top">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true">R</span>
+        <div>
+          <span class="brand-name">Rasoi Flow</span>
+          <span class="brand-sub">{{ branch_name }}</span>
+        </div>
+      </a>
+      <div class="row">
+        <span class="badge {{ 'badge-success' if service_open else 'badge-danger' }}">
+          {{ 'Open for Orders' if service_open else 'Ordering Paused' }}
+        </span>
+        <span class="live-pill">
+          <span class="live-dot pulse" aria-hidden="true"></span>
+          <span>Live Platform</span>
+        </span>
+      </div>
+    </header>
+
+    <main id="main-content" class="landing-hero">
+      <section class="stack" style="gap:14px;">
+        <div class="eyebrow">Hospitality Operating System</div>
+        <h1 class="landing-title">One seamless platform for guests and restaurant teams.</h1>
+        <p class="subtitle" style="font-size:1.02rem;max-width:60ch;">
+          Built for speed, clarity, and accessibility. Choose your experience below — diners order and pay in seconds, while staff coordinate tables, kitchen prep, service requests, and billing in real time.
+        </p>
+        <div class="stat-strip" aria-label="Live branch snapshot">
+          <div class="stat-pill">
+            <span class="xs muted bold">Tables Open</span>
+            <strong class="serif tabular" style="font-size:1.35rem;">{{ occ.tablesAvailable }} / {{ occ.tablesTotal }}</strong>
+          </div>
+          <div class="stat-pill">
+            <span class="xs muted bold">Active Orders</span>
+            <strong class="serif tabular" style="font-size:1.35rem;">{{ active_orders }}</strong>
+          </div>
+          <div class="stat-pill">
+            <span class="xs muted bold">Avg Wait</span>
+            <strong class="serif tabular" style="font-size:1.35rem;">{{ 'Seat Now' if occ.estimatedWaitMin == 0 else ('~' ~ occ.estimatedWaitMin ~ ' min') }}</strong>
+          </div>
+          <div class="stat-pill">
+            <span class="xs muted bold">Guest Rating</span>
+            <strong class="serif tabular" style="font-size:1.35rem;">{{ avg_rating if avg_rating else 'New' }}{% if avg_rating %} ★{% endif %}</strong>
+          </div>
+        </div>
+      </section>
+
+      <section class="grid-2" style="gap:18px;" aria-label="Choose your interface">
+        <article class="role-card">
+          <div class="row-between">
+            <div class="role-icon" aria-hidden="true">
+              <svg class="icon icon-xl" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>
+            </div>
+            <span class="badge badge-accent">Interface 1 • Diners</span>
+          </div>
+          <div class="stack-xs">
+            <h2 class="serif" style="font-size:1.55rem;">Guest Experience</h2>
+            <p class="muted small">Mobile-first QR ordering, live dish tracking, one-tap digital bell, and effortless bill splitting &amp; UPI payment.</p>
+          </div>
+          <ul class="feature-list">
+            <li><svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6 9 17l-5-5"/></svg> Searchable menu with Veg/Vegan/Allergy filters</li>
+            <li><svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6 9 17l-5-5"/></svg> Live kitchen timeline for dine-in &amp; takeaway</li>
+            <li><svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6 9 17l-5-5"/></svg> Instant digital bell (Water, Cutlery, Bill, Allergy)</li>
+            <li><svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6 9 17l-5-5"/></svg> Promo codes, split bill, real UPI QR &amp; feedback</li>
+          </ul>
+          <div class="row" style="margin-top:auto;padding-top:6px;">
+            <a class="btn btn-lg btn-block" href="/customer">
+              Open Guest App
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+            </a>
+          </div>
+        </article>
+
+        <article class="role-card">
+          <div class="row-between">
+            <div class="role-icon ops" aria-hidden="true">
+              <svg class="icon icon-xl" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>
+            </div>
+            <span class="badge badge-info">Interface 2 • Staff &amp; Owners</span>
+          </div>
+          <div class="stack-xs">
+            <h2 class="serif" style="font-size:1.55rem;">Restaurant Console</h2>
+            <p class="muted small">Unified PIN-protected workspace for Managers, Chefs, Cashiers &amp; Runners — zero tab-juggling required.</p>
+          </div>
+          <ul class="feature-list">
+            <li><svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6 9 17l-5-5"/></svg> Real-time revenue, SLA &amp; occupancy analytics</li>
+            <li><svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6 9 17l-5-5"/></svg> Floor map, table QR standees, transfers &amp; POS</li>
+            <li><svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6 9 17l-5-5"/></svg> Kitchen KDS, service bell queue &amp; cashier billing</li>
+            <li><svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6 9 17l-5-5"/></svg> Menu/86 control, waitlist, reservations &amp; audit log</li>
+          </ul>
+          <div class="row" style="margin-top:auto;padding-top:6px;">
+            <a class="btn btn-lg btn-secondary btn-block" href="/restaurant">
+              Open Restaurant Console
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+            </a>
+          </div>
+        </article>
+      </section>
+
+      <footer class="secondary-links" aria-label="Dedicated wall displays and API">
+        <span class="xs muted bold" style="text-transform:uppercase;letter-spacing:0.06em;">Dedicated Screens:</span>
+        <a class="chip" href="/kiosk">Reception Kiosk</a>
+        <a class="chip" href="/kds">Kitchen Wall KDS</a>
+        <a class="chip" href="/display">Live Status TV</a>
+        <a class="chip" href="/docs">REST API Docs</a>
+        <span class="xs muted" style="margin-left:auto;">Demo PINs: Manager <strong class="mono">9999</strong> • Chef <strong class="mono">2222</strong> • Cashier <strong class="mono">3333</strong> • Runner <strong class="mono">1111</strong></span>
+      </footer>
+    </main>
+  </div>
+</body>
+</html>

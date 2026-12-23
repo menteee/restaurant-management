@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Restaurant Console — {{ branch_name }} • Rasoi Flow</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23a83f1e'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='Georgia,serif' font-size='18' font-weight='700' fill='%23fff'%3ER%3C/text%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,600;9..144,700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#ops-main-content">Skip to console content</a>
+  <div id="ops-sr-status" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- PIN Sign-In Gate -->
+  <div id="pin-gate" class="pin-overlay" role="dialog" aria-modal="true" aria-labelledby="pin-title">
+    <div class="pin-card">
+      <div class="brand" style="justify-content:center;">
+        <span class="brand-mark" aria-hidden="true">R</span>
+        <div style="text-align:left;">
+          <span class="brand-name">Rasoi Flow</span>
+          <span class="brand-sub">{{ branch_name }}</span>
+        </div>
+      </div>
+      <div class="stack-xs">
+        <h1 id="pin-title" class="serif" style="font-size:1.45rem;">Staff Sign In</h1>
+        <p class="small muted">Enter your 4-digit PIN using the keypad or keyboard.</p>
+      </div>
+      <div class="pin-dots" aria-live="polite" aria-label="PIN digits entered" id="pin-dots">
+        <span class="pin-dot"></span>
+        <span class="pin-dot"></span>
+        <span class="pin-dot"></span>
+        <span class="pin-dot"></span>
+      </div>
+      <div id="pin-error" class="small text-danger hidden" role="alert"></div>
+      <div class="pin-pad" role="group" aria-label="PIN keypad">
+        <button type="button" class="pin-key" data-key="1">1</button>
+        <button type="button" class="pin-key" data-key="2">2</button>
+        <button type="button" class="pin-key" data-key="3">3</button>
+        <button type="button" class="pin-key" data-key="4">4</button>
+        <button type="button" class="pin-key" data-key="5">5</button>
+        <button type="button" class="pin-key" data-key="6">6</button>
+        <button type="button" class="pin-key" data-key="7">7</button>
+        <button type="button" class="pin-key" data-key="8">8</button>
+        <button type="button" class="pin-key" data-key="9">9</button>
+        <button type="button" class="pin-key" data-key="clear" aria-label="Clear PIN" style="font-size:0.9rem;">CLR</button>
+        <button type="button" class="pin-key" data-key="0">0</button>
+        <button type="button" class="pin-key" data-key="back" aria-label="Backspace" style="font-size:0.95rem;">⌫</button>
+      </div>
+      <button type="button" class="btn btn-lg btn-block" id="pin-submit">Sign In</button>
+      <div class="stack-xs" style="width:100%;">
+        <span class="xs muted bold">Quick Demo Access:</span>
+        <div class="pin-demo-chips">
+          <button type="button" class="chip" data-demo-pin="9999">Manager (9999)</button>
+          <button type="button" class="chip" data-demo-pin="2222">Chef (2222)</button>
+          <button type="button" class="chip" data-demo-pin="3333">Cashier (3333)</button>
+          <button type="button" class="chip" data-demo-pin="1111">Runner (1111)</button>
+        </div>
+      </div>
+      <a class="small muted" href="/">← Back to Portal</a>
+    </div>
+  </div>
+
+  <!-- Main Operations Workspace -->
+  <div id="ops-shell" class="ops-layout hidden">
+    <div id="ops-backdrop" class="ops-backdrop" aria-hidden="true"></div>
+    <aside id="ops-sidebar" class="ops-sidebar" aria-label="Console navigation">
+      <div class="ops-side-head">
+        <a class="brand" href="/">
+          <span class="brand-mark" aria-hidden="true">R</span>
+          <div style="min-width:0;">
+            <span class="brand-name" id="ops-branch-name">{{ branch_name }}</span>
+            <span class="brand-sub">Restaurant Console</span>
+          </div>
+        </a>
+      </div>
+      <nav class="ops-nav" id="ops-nav" aria-label="Operations modules"></nav>
+      <div class="ops-side-foot">
+        <a class="btn btn-secondary btn-sm btn-block" href="/customer" target="_blank" rel="noopener">Open Guest App ↗</a>
+        <div class="row" style="gap:6px;">
+          <a class="btn btn-ghost btn-xs grow" href="/kiosk">Kiosk</a>
+          <a class="btn btn-ghost btn-xs grow" href="/kds">Wall KDS</a>
+          <a class="btn btn-ghost btn-xs grow" href="/display">TV</a>
+        </div>
+      </div>
+    </aside>
+
+    <div class="ops-main">
+      <header class="ops-topbar">
+        <div class="row" style="gap:10px;">
+          <button type="button" class="btn btn-secondary btn-icon menu-toggle-btn" id="btn-sidebar-toggle" aria-label="Open navigation menu" aria-expanded="false">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+          </button>
+          <div>
+            <h1 id="ops-view-title" class="serif" style="font-size:1.35rem;">Overview</h1>
+            <div id="ops-view-sub" class="xs muted">Live branch operations</div>
+          </div>
+        </div>
+        <div class="row" style="gap:8px;">
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-sound-toggle" aria-pressed="true" title="Toggle alert chime">
+            Sound On
+          </button>
+          <button type="button" class="btn btn-sm" id="btn-service-toggle" title="Pause or resume ordering">
+            Open
+          </button>
+          <span class="live-pill" aria-label="Realtime sync status">
+            <span class="live-dot pulse" id="ws-dot" aria-hidden="true"></span>
+            <span id="ws-label" class="xs">Live Sync</span>
+          </span>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-staff-logout" title="Sign out or switch staff">
+            <span id="staff-badge-name">Staff</span> • Exit
+          </button>
+        </div>
+      </header>
+
+      <main id="ops-main-content" class="ops-content" tabindex="-1"></main>
+    </div>
+  </div>
+
+  <script src="/static/common.js"></script>
+  <script src="/static/restaurant.js"></script>
+</body>
+</html>

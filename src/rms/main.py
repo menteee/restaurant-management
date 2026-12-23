@@ -16,7 +16,7 @@ from .adapters.notifications import NotificationAdapter
 from .config import Settings, load_settings
 from .context import AppContext
 from .db.memory import create_seeded_store
-from .db.postgres.store import PostgresHandle
+from .db.sqlite_store import SqliteHandle
 from .jobs.escalation import escalation_loop
 from .modules.analytics import build_analytics_router
 from .modules.auth import build_auth_router
@@ -25,6 +25,7 @@ from .modules.entry import build_entry_router
 from .modules.menu import build_menu_router
 from .modules.orders import build_orders_router
 from .modules.requests import build_requests_router
+from .modules.settings import build_settings_router
 from .modules.tables import build_tables_router
 from .realtime import RealtimeHub
 from .web.routes import build_web_router
@@ -34,8 +35,12 @@ STATIC_DIR = Path(__file__).parent / "web" / "static"
 
 def create_app(**overrides: Any) -> FastAPI:
     settings: Settings = load_settings(**overrides)
-    pg_handle: PostgresHandle | None = None
+    pg_handle = None
+    sqlite_handle: SqliteHandle | None = None
+
     if settings.db_adapter == "postgres":
+        from .db.postgres.store import PostgresHandle
+
         if not settings.database_url:
             raise RuntimeError("DATABASE_URL is required when DB_ADAPTER=postgres")
         pg_handle = PostgresHandle(
@@ -44,14 +49,22 @@ def create_app(**overrides: Any) -> FastAPI:
             ssl=settings.db_ssl,
             auto_migrate=settings.db_auto_migrate,
         )
+        store = pg_handle.store
+        persist_fn = pg_handle.flush
+    elif settings.db_adapter == "sqlite":
+        sqlite_handle = SqliteHandle(settings.sqlite_path, settings.branch_id)
+        store = sqlite_handle.store
+        persist_fn = sqlite_handle.flush
+    else:
+        store = create_seeded_store(settings.branch_id)
+        persist_fn = None
 
-    store = pg_handle.store if pg_handle else create_seeded_store(settings.branch_id)
     ctx = AppContext(
         settings=settings,
         store=store,
         realtime=RealtimeHub(settings.branch_id),
         notifications=NotificationAdapter(),
-        persist=pg_handle.flush if pg_handle else None,
+        persist=persist_fn,
     )
     started_at = time.monotonic()
 
@@ -66,8 +79,10 @@ def create_app(**overrides: Any) -> FastAPI:
                 await task
             if pg_handle:
                 pg_handle.close()
+            if sqlite_handle:
+                sqlite_handle.close()
 
-    app = FastAPI(title="Rasoi Flow", version="0.2.0", lifespan=lifespan)
+    app = FastAPI(title="Rasoi Flow", version="1.0.0", lifespan=lifespan)
     app.state.ctx = ctx
 
     origins = ["*"] if settings.cors_origins == "*" else [o.strip() for o in settings.cors_origins.split(",") if o.strip()]
@@ -82,7 +97,12 @@ def create_app(**overrides: Any) -> FastAPI:
 
     @app.get("/health")
     async def health():
-        db_status = pg_handle.health_check() if pg_handle else {"ok": True, "latencyMs": 0, "appliedMigrations": 0}
+        if pg_handle:
+            db_status = pg_handle.health_check()
+        elif sqlite_handle:
+            db_status = sqlite_handle.health_check()
+        else:
+            db_status = {"ok": True, "latencyMs": 0, "appliedMigrations": 0}
         return {
             "status": "ok",
             "branch": ctx.store.branch["name"],
@@ -120,6 +140,7 @@ def create_app(**overrides: Any) -> FastAPI:
     app.include_router(build_requests_router(ctx))
     app.include_router(build_billing_router(ctx))
     app.include_router(build_analytics_router(ctx))
+    app.include_router(build_settings_router(ctx))
     app.include_router(build_web_router(ctx))
 
     return app

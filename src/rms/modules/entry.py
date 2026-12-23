@@ -1,4 +1,4 @@
-"""Entry detection (HMAC vision webhook + kiosk), auto-seating, and waitlist queue."""
+"""Entry detection (HMAC vision webhook + kiosk), auto-seating, waitlist, and reservations."""
 from __future__ import annotations
 
 from typing import Any
@@ -9,7 +9,13 @@ from fastapi.responses import JSONResponse
 from ..context import AppContext, api_error, iso_now, new_id
 from ..realtime import ROOM_DISPLAY_STATUS, ROOM_OPS_MANAGERS, ROOM_OPS_RUNNERS, room_table
 from ..security import sign_qr_token, sign_token, verify_hmac_webhook
-from ..shared.models import CreateWaitlistInput, EntryEventInput, UpdateWaitlistInput
+from ..shared.models import (
+    CreateReservationInput,
+    CreateWaitlistInput,
+    EntryEventInput,
+    UpdateReservationInput,
+    UpdateWaitlistInput,
+)
 from ..shared.state_machines import can_transition_waitlist
 from .tables import compute_occupancy
 
@@ -28,7 +34,10 @@ def build_entry_router(ctx: AppContext) -> APIRouter:
         return {
             "occupancy": compute_occupancy(ctx),
             "recentEvents": ctx.store.entry_events[:20],
-            "waitlist": [w for w in ctx.store.waitlist.values() if w["status"] in ("WAITING", "CALLED")],
+            "waitlist": sorted(
+                (w for w in ctx.store.waitlist.values() if w["status"] in ("WAITING", "CALLED")),
+                key=lambda w: w["createdAt"],
+            ),
         }
 
     @router.post("/entry/events")
@@ -114,7 +123,7 @@ def build_entry_router(ctx: AppContext) -> APIRouter:
         if assigned_table:
             await ctx.realtime.emit([room_table(assigned_table["id"]), ROOM_OPS_MANAGERS, ROOM_OPS_RUNNERS, ROOM_DISPLAY_STATUS], "table.updated", {"table": assigned_table, "occupancy": occ})
         if waitlist_entry:
-            await ctx.realtime.emit([ROOM_DISPLAY_STATUS, ROOM_OPS_MANAGERS, ROOM_OPS_RUNNERS], "waitlist.updated", {"entries": [w for w in ctx.store.waitlist.values() if w["status"] in ("WAITING", "CALLED")], "occupancy": occ})
+            await ctx.realtime.emit([ROOM_DISPLAY_STATUS, ROOM_OPS_MANAGERS, ROOM_OPS_RUNNERS], "waitlist.updated", {"occupancy": occ})
 
         return JSONResponse(
             status_code=201,
@@ -142,14 +151,15 @@ def build_entry_router(ctx: AppContext) -> APIRouter:
         wl_id = new_id("wl")
         entry = {
             "id": wl_id, "branchId": ctx.settings.branch_id, "tokenNumber": token_no,
-            "partySize": body.partySize, "guestLabel": body.guestLabel, "contactChannel": body.contactChannel,
+            "partySize": body.partySize, "guestLabel": (body.guestLabel or "").strip() or None,
+            "contactChannel": (body.contactChannel or "").strip() or None,
             "status": "WAITING", "assignedTableId": None, "estimatedWaitMin": max(8, (waiting_n + 1) * 10),
             "calledAt": None, "createdAt": now, "updatedAt": now,
         }
         ctx.store.waitlist[wl_id] = entry
         ctx.flush()
         occ = compute_occupancy(ctx)
-        await ctx.realtime.emit([ROOM_DISPLAY_STATUS, ROOM_OPS_MANAGERS, ROOM_OPS_RUNNERS], "waitlist.updated", {"entries": [w for w in ctx.store.waitlist.values() if w["status"] in ("WAITING", "CALLED")], "occupancy": occ})
+        await ctx.realtime.emit([ROOM_DISPLAY_STATUS, ROOM_OPS_MANAGERS, ROOM_OPS_RUNNERS], "waitlist.updated", {"entry": entry, "occupancy": occ})
         return JSONResponse(status_code=201, content={"entry": entry, "occupancy": occ})
 
     @router.post("/waitlist/{wl_id}/call")
@@ -163,6 +173,7 @@ def build_entry_router(ctx: AppContext) -> APIRouter:
         now = iso_now()
         entry["status"] = "CALLED"
         entry["assignedTableId"] = table["id"]
+        entry["assignedTableCode"] = table["code"]
         entry["calledAt"] = now
         entry["updatedAt"] = now
         table["state"] = "RESERVED"
@@ -171,6 +182,7 @@ def build_entry_router(ctx: AppContext) -> APIRouter:
         ctx.flush()
         occ = compute_occupancy(ctx)
         await ctx.realtime.emit([ROOM_DISPLAY_STATUS, ROOM_OPS_MANAGERS, ROOM_OPS_RUNNERS], "table.updated", {"table": table, "occupancy": occ})
+        await ctx.realtime.emit([ROOM_DISPLAY_STATUS, ROOM_OPS_MANAGERS, ROOM_OPS_RUNNERS], "waitlist.updated", {"entry": entry, "occupancy": occ})
         return {"entry": entry, "table": table, "occupancy": occ}
 
     @router.patch("/waitlist/{wl_id}")
@@ -181,13 +193,20 @@ def build_entry_router(ctx: AppContext) -> APIRouter:
         if not can_transition_waitlist(entry["status"], body.status):
             return api_error(409, "INVALID_TRANSITION", f"Cannot transition {entry['tokenNumber']} from {entry['status']} to {body.status}")
         now = iso_now()
+        prev_table_id = entry.get("assignedTableId")
         entry["status"] = body.status
         if body.assignedTableId is not None:
             entry["assignedTableId"] = body.assignedTableId
+            tbl = ctx.store.tables.get(body.assignedTableId)
+            if tbl:
+                entry["assignedTableCode"] = tbl["code"]
         entry["updatedAt"] = now
-        if body.status == "SEATED" and entry["assignedTableId"]:
-            table = ctx.store.tables.get(entry["assignedTableId"])
-            if table and table["state"] in ("AVAILABLE", "RESERVED"):
+        if body.status == "SEATED":
+            target_id = entry.get("assignedTableId")
+            table = ctx.store.tables.get(target_id) if target_id else find_best_table(ctx, entry["partySize"])
+            if not table:
+                return api_error(409, "NO_TABLE_AVAILABLE", "No table available to seat this party")
+            if table["state"] in ("AVAILABLE", "RESERVED"):
                 sid = new_id("ses")
                 ctx.store.sessions[sid] = {
                     "id": sid, "branchId": ctx.settings.branch_id, "tableId": table["id"],
@@ -198,7 +217,97 @@ def build_entry_router(ctx: AppContext) -> APIRouter:
                 table["currentSessionId"] = sid
                 table["lastStateChangedAt"] = now
                 table["updatedAt"] = now
+                entry["assignedTableId"] = table["id"]
+                entry["assignedTableCode"] = table["code"]
+        elif body.status in ("CANCELLED", "EXPIRED") and prev_table_id:
+            prev_table = ctx.store.tables.get(prev_table_id)
+            if prev_table and prev_table["state"] == "RESERVED" and not prev_table["currentSessionId"]:
+                prev_table["state"] = "AVAILABLE"
+                prev_table["updatedAt"] = now
         ctx.flush()
-        return {"entry": entry, "occupancy": compute_occupancy(ctx)}
+        occ = compute_occupancy(ctx)
+        await ctx.realtime.emit([ROOM_DISPLAY_STATUS, ROOM_OPS_MANAGERS, ROOM_OPS_RUNNERS], "waitlist.updated", {"entry": entry, "occupancy": occ})
+        return {"entry": entry, "occupancy": occ}
+
+    # ---------- Reservations ----------
+    @router.get("/reservations")
+    async def list_reservations():
+        items = sorted(ctx.store.reservations.values(), key=lambda r: r["reservedFor"])
+        return {"reservations": items}
+
+    @router.post("/reservations")
+    async def create_reservation(body: CreateReservationInput):
+        now = iso_now()
+        rid = new_id("res")
+        code = f"R-{ctx.store.next_reservation_seq}"
+        ctx.store.next_reservation_seq += 1
+        table = ctx.store.tables.get(body.tableId) if body.tableId else None
+        res = {
+            "id": rid, "branchId": ctx.settings.branch_id, "code": code,
+            "guestName": body.guestName.strip(), "phone": body.phone.strip(),
+            "partySize": body.partySize, "reservedFor": body.reservedFor,
+            "tableId": table["id"] if table else None,
+            "tableCode": table["code"] if table else None,
+            "status": "CONFIRMED", "notes": (body.notes or "").strip() or None,
+            "createdAt": now, "updatedAt": now,
+        }
+        ctx.store.reservations[rid] = res
+        ctx.flush()
+        await ctx.realtime.emit([ROOM_OPS_MANAGERS, ROOM_OPS_RUNNERS], "reservation.updated", {"reservation": res})
+        return JSONResponse(status_code=201, content={"reservation": res})
+
+    @router.patch("/reservations/{res_id}")
+    async def update_reservation(res_id: str, body: UpdateReservationInput):
+        res = ctx.store.reservations.get(res_id)
+        if not res:
+            return api_error(404, "RESERVATION_NOT_FOUND", "Reservation not found")
+        if body.status is not None:
+            res["status"] = body.status
+        if body.notes is not None:
+            res["notes"] = body.notes
+        if body.partySize is not None:
+            res["partySize"] = body.partySize
+        if body.reservedFor is not None:
+            res["reservedFor"] = body.reservedFor
+        if body.tableId is not None:
+            tbl = ctx.store.tables.get(body.tableId)
+            res["tableId"] = tbl["id"] if tbl else None
+            res["tableCode"] = tbl["code"] if tbl else None
+        res["updatedAt"] = iso_now()
+        ctx.flush()
+        await ctx.realtime.emit([ROOM_OPS_MANAGERS, ROOM_OPS_RUNNERS], "reservation.updated", {"reservation": res})
+        return {"reservation": res}
+
+    @router.post("/reservations/{res_id}/seat")
+    async def seat_reservation(res_id: str, request: Request):
+        res = ctx.store.reservations.get(res_id)
+        if not res:
+            return api_error(404, "RESERVATION_NOT_FOUND", "Reservation not found")
+        table = ctx.store.tables.get(res["tableId"]) if res.get("tableId") else None
+        if not table or table["state"] not in ("AVAILABLE", "RESERVED"):
+            table = find_best_table(ctx, res["partySize"])
+        if not table:
+            return api_error(409, "NO_TABLE_AVAILABLE", f"No available table fits party of {res['partySize']}")
+        now = iso_now()
+        sid = new_id("ses")
+        ctx.store.sessions[sid] = {
+            "id": sid, "branchId": ctx.settings.branch_id, "tableId": table["id"],
+            "partySize": res["partySize"], "source": "STAFF", "status": "ACTIVE",
+            "startedAt": now, "endedAt": None, "tokenHash": sid, "createdAt": now, "updatedAt": now,
+        }
+        table["state"] = "OCCUPIED"
+        table["currentSessionId"] = sid
+        table["occupancyConfidence"] = 1.0
+        table["lastStateChangedAt"] = now
+        table["updatedAt"] = now
+        res["status"] = "SEATED"
+        res["tableId"] = table["id"]
+        res["tableCode"] = table["code"]
+        res["updatedAt"] = now
+        claims = ctx.extract_claims(request)
+        ctx.audit(claims["sub"] if claims else "host", claims["role"] if claims else "RUNNER", "reservation.seated", "Reservation", res_id, {"table": table["code"]})
+        ctx.flush()
+        await ctx.realtime.broadcast_all("table.updated", {"table": table, "occupancy": compute_occupancy(ctx)})
+        return {"reservation": res, "table": table, "occupancy": compute_occupancy(ctx)}
 
     return router
