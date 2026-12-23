@@ -31,7 +31,7 @@
           <div style="padding:6px 10px;border-radius:8px;background:rgba(217,146,30,0.16);color:#f3c66f;font-size:0.8rem;">Note: {{ ord.notes }}</div>
         {% endif %}
         <div class="stack" style="gap:8px;">
-          {% for item in ord['items'] if station == 'ALL' or item.station == station %}
+          {% for item in ord['items'] if item.status != 'CANCELLED' and (station == 'ALL' or item.station == station) %}
             <form method="post" action="/ui/kds/item">
               <input type="hidden" name="order_id" value="{{ ord.id }}" />
               <input type="hidden" name="item_id" value="{{ item.id }}" />
@@ -40,7 +40,8 @@
               <button class="item-btn {{ 'is-ready' if item.status in ('READY','SERVED') else 'is-preparing' if item.status == 'PREPARING' else '' }}" type="submit">
                 <div>
                   <div style="font-weight:600;font-size:0.9rem;">{{ item.quantity }}× {{ item.nameSnapshot }}</div>
-                  <div class="mono muted" style="font-size:0.7rem;">{{ item.station }}</div>
+                  <div class="mono muted" style="font-size:0.7rem;">{{ item.station }}{% if item.selectedModifiers %} • {% for m in item.selectedModifiers %}{{ m.label }}{{ ', ' if not loop.last else '' }}{% endfor %}{% endif %}</div>
+                  {% if item.specialInstructions %}<div style="font-size:0.76rem;color:#f6ca73;font-weight:600;">⚠ {{ item.specialInstructions }}</div>{% endif %}
                 </div>
                 <span class="badge {{ 'badge-success' if item.status in ('READY','SERVED') else 'badge-warning' if item.status == 'PREPARING' else '' }}">{{ item.status }}</span>
               </button>

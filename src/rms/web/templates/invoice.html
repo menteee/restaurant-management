@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Invoice {{ inv.invoiceNumber }} — Rasoi Flow</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,600;9..144,700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="container">
+    <div class="row-between no-print" style="max-width:480px;margin:0 auto 14px;">
+      <a class="btn btn-secondary btn-sm" href="/customer">← Guest App</a>
+      <div class="row">
+        <a class="btn btn-ghost btn-sm" href="/restaurant">Restaurant Console</a>
+        <button class="btn btn-sm" type="button" onclick="window.print()">Print / Save PDF</button>
+      </div>
+    </div>
+
+    <article class="invoice-sheet" aria-label="Tax Invoice">
+      <header class="text-center stack-xs" style="padding-bottom:14px;border-bottom:1.5px dashed var(--border-strong);">
+        <div class="brand" style="justify-content:center;margin-bottom:2px;">
+          <span class="brand-mark" aria-hidden="true">R</span>
+          <span class="serif bold" style="font-size:1.35rem;">{{ inv.restaurant.name }}</span>
+        </div>
+        {% if inv.restaurant.tagline %}<div class="xs muted">{{ inv.restaurant.tagline }}</div>{% endif %}
+        {% if inv.restaurant.address %}<div class="xs muted">{{ inv.restaurant.address }}</div>{% endif %}
+        <div class="xs muted">
+          {% if inv.restaurant.phone %}Tel: {{ inv.restaurant.phone }}{% endif %}
+          {% if inv.restaurant.gstin %} • GSTIN: <span class="mono">{{ inv.restaurant.gstin }}</span>{% endif %}
+        </div>
+      </header>
+
+      <section class="stack-xs small" style="padding:12px 0;border-bottom:1px solid var(--border);">
+        <div class="row-between"><span class="muted">Invoice No</span><strong class="mono">{{ inv.invoiceNumber }}</strong></div>
+        <div class="row-between"><span class="muted">Table</span><strong class="mono">{{ inv.bill.tableCode }}</strong></div>
+        <div class="row-between"><span class="muted">Status</span><span class="badge {{ 'badge-success' if inv.bill.status == 'PAID' else 'badge-danger' if inv.bill.status == 'REFUNDED' else 'badge-warning' }}">{{ inv.bill.status }}</span></div>
+        <div class="row-between"><span class="muted">Date</span><span class="mono">{{ (inv.bill.closedAt or inv.bill.updatedAt)[:19].replace('T', ' ') }} UTC</span></div>
+      </section>
+
+      <section style="padding:12px 0;border-bottom:1px solid var(--border);">
+        <table style="width:100%;border-collapse:collapse;font-size:0.86rem;">
+          <thead>
+            <tr style="border-bottom:1px solid var(--border);">
+              <th style="text-align:left;padding-bottom:6px;font-size:0.72rem;text-transform:uppercase;color:var(--muted);">Item</th>
+              <th style="text-align:center;padding-bottom:6px;font-size:0.72rem;text-transform:uppercase;color:var(--muted);">Qty</th>
+              <th style="text-align:right;padding-bottom:6px;font-size:0.72rem;text-transform:uppercase;color:var(--muted);">Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for li in inv.bill.lineItems %}
+              <tr>
+                <td style="padding:7px 0;">
+                  <div style="font-weight:600;">{{ li.itemName }}</div>
+                  {% if li.modifiers %}<div class="xs muted">{{ li.modifiers }}</div>{% endif %}
+                </td>
+                <td style="text-align:center;" class="mono">{{ li.quantity }}</td>
+                <td style="text-align:right;" class="mono tabular">{{ format_money(li.lineTotalMinor, inv.currency) }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </section>
+
+      <section class="stack-xs small" style="padding:12px 0;border-bottom:1.5px dashed var(--border-strong);">
+        <div class="row-between"><span class="muted">Subtotal</span><span class="mono tabular">{{ format_money(inv.bill.subtotalMinor, inv.currency) }}</span></div>
+        {% if inv.bill.discountMinor > 0 %}
+          <div class="row-between text-success">
+            <span>Discount{% if inv.bill.discountReason %} ({{ inv.bill.discountReason }}){% endif %}</span>
+            <span class="mono tabular">-{{ format_money(inv.bill.discountMinor, inv.currency) }}</span>
+          </div>
+        {% endif %}
+        {% if inv.bill.serviceChargeMinor > 0 %}
+          <div class="row-between"><span class="muted">Service Charge ({{ inv.serviceChargePct }}%)</span><span class="mono tabular">{{ format_money(inv.bill.serviceChargeMinor, inv.currency) }}</span></div>
+        {% endif %}
+        <div class="row-between"><span class="muted">CGST ({{ "%.2f"|format(inv.taxRatePct / 2) }}%)</span><span class="mono tabular">{{ format_money(inv.cgstMinor, inv.currency) }}</span></div>
+        <div class="row-between"><span class="muted">SGST ({{ "%.2f"|format(inv.taxRatePct / 2) }}%)</span><span class="mono tabular">{{ format_money(inv.sgstMinor, inv.currency) }}</span></div>
+        {% if inv.bill.tipMinor > 0 %}
+          <div class="row-between"><span class="muted">Tip</span><span class="mono tabular">{{ format_money(inv.bill.tipMinor, inv.currency) }}</span></div>
+        {% endif %}
+        <div class="row-between" style="font-size:1.12rem;font-weight:700;padding-top:6px;border-top:1px solid var(--border);">
+          <span>Grand Total</span>
+          <span class="mono tabular">{{ format_money(inv.bill.totalMinor, inv.currency) }}</span>
+        </div>
+        <div class="row-between"><span class="muted">Paid</span><span class="mono tabular">{{ format_money(inv.bill.paidMinor, inv.currency) }}</span></div>
+      </section>
+
+      {% if inv.payments %}
+        <section class="stack-xs xs" style="padding:10px 0;border-bottom:1px solid var(--border);">
+          <strong class="muted" style="text-transform:uppercase;letter-spacing:0.05em;">Payments</strong>
+          {% for p in inv.payments %}
+            <div class="row-between">
+              <span class="mono">{{ p.provider }} • {{ p.status }}</span>
+              <span class="mono">{{ format_money(p.amountMinor, inv.currency) }}</span>
+            </div>
+          {% endfor %}
+        </section>
+      {% endif %}
+
+      <footer class="text-center small muted" style="padding-top:14px;">
+        <p>{{ inv.restaurant.receiptFooter or 'Thank you for dining with us!' }}</p>
+        <p class="xs" style="margin-top:6px;">Powered by Rasoi Flow</p>
+      </footer>
+    </article>
+  </div>
+</body>
+</html>

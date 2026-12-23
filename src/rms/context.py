@@ -15,6 +15,8 @@ from .db.types import DataStore
 from .realtime.hub import RealtimeHub
 from .security import verify_token
 
+STAFF_COOKIE_NAME = "rms_staff_token"
+
 
 def iso_now() -> str:
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
@@ -68,6 +70,20 @@ class AppContext:
 
     def extract_claims(self, request: Request) -> dict[str, Any] | None:
         header = request.headers.get("authorization", "")
-        if not header.startswith("Bearer "):
-            return None
-        return verify_token(header[7:].strip(), self.settings.jwt_secret)
+        if header.startswith("Bearer "):
+            claims = verify_token(header[7:].strip(), self.settings.jwt_secret)
+            if claims:
+                return claims
+        cookie_tok = request.cookies.get(STAFF_COOKIE_NAME, "")
+        if cookie_tok:
+            return verify_token(cookie_tok, self.settings.jwt_secret)
+        return None
+
+    def tax_rate_bps(self) -> int:
+        return int(self.store.branch.get("taxRateBps", self.settings.tax_rate_bps))
+
+    def service_charge_bps(self) -> int:
+        return int(self.store.branch.get("settings", {}).get("serviceChargeBps", 0))
+
+    def currency(self) -> str:
+        return str(self.store.branch.get("currency", self.settings.currency))

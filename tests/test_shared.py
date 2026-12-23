@@ -1,5 +1,6 @@
-"""Unit tests for shared state machines, GST calculation, and currency formatting."""
+"""Unit tests for shared state machines, GST calculation, currency formatting, and QR SVG generator."""
 from rms.shared.money import compute_tax_minor, format_money
+from rms.shared.qr import qr_matrix, qr_svg
 from rms.shared.state_machines import (
     can_transition_order,
     can_transition_request,
@@ -37,3 +38,17 @@ def test_gst_and_money_formatting():
     assert compute_tax_minor(100000, 500) == 5000
     assert format_money(45000, "INR") == "₹450"
     assert format_money(30450, "INR") == "₹304.50"
+
+
+def test_qr_matrix_and_svg():
+    payload = "upi://pay?pa=rasoiflow@upi&pn=Rasoi%20Flow&tn=Table-T1&am=714.00&cu=INR"
+    mat = qr_matrix(payload)
+    n = len(mat)
+    assert n >= 21 and (n - 17) % 4 == 0
+    # Top-left finder corners must be dark
+    assert mat[0][0] == 1 and mat[0][6] == 1 and mat[6][0] == 1 and mat[6][6] == 1
+    assert mat[3][3] == 1 and mat[1][1] == 0
+    # Dark module at (n - 8, 8)
+    assert mat[n - 8][8] == 1
+    svg = qr_svg(payload, pixel_size=220)
+    assert svg.startswith("<svg ") and "</svg>" in svg and "<rect " in svg

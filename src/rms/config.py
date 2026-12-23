@@ -18,8 +18,9 @@ class Settings:
     host: str
     port: int
     cors_origins: str
-    db_adapter: str  # "postgres" | "memory"
+    db_adapter: str  # "sqlite" | "postgres" | "memory"
     database_url: str
+    sqlite_path: str
     db_ssl: bool
     db_auto_migrate: bool
     payment_provider: str  # "MOCK" | "UPI_QR" | "CARD_GATEWAY" | "CASH"
@@ -32,7 +33,14 @@ class Settings:
 def load_settings(**overrides: object) -> Settings:
     database_url = str(overrides.get("database_url", os.getenv("DATABASE_URL", "")))
     raw_adapter = overrides.get("db_adapter", os.getenv("DB_ADAPTER"))
-    db_adapter = str(raw_adapter) if raw_adapter else ("postgres" if database_url else "memory")
+    if raw_adapter:
+        db_adapter = str(raw_adapter).lower()
+    elif database_url:
+        db_adapter = "postgres"
+    else:
+        db_adapter = "sqlite"
+
+    sqlite_path = str(overrides.get("sqlite_path", os.getenv("SQLITE_PATH", "data/rasoi_flow.db")))
 
     db_ssl = bool(
         overrides.get(
@@ -54,12 +62,13 @@ def load_settings(**overrides: object) -> Settings:
         cors_origins=str(overrides.get("cors_origins", os.getenv("WEB_ORIGIN", "*"))),
         db_adapter=db_adapter,
         database_url=database_url,
+        sqlite_path=sqlite_path,
         db_ssl=db_ssl,
         db_auto_migrate=bool(
             overrides.get("db_auto_migrate", os.getenv("DB_AUTO_MIGRATE", "true").lower() != "false")
         ),
         payment_provider=str(
-            overrides.get("payment_provider", os.getenv("PAYMENT_PROVIDER", "MOCK")).upper()
+            overrides.get("payment_provider", os.getenv("PAYMENT_PROVIDER", "UPI_QR")).upper()
         ),
         jwt_secret=str(overrides.get("jwt_secret", os.getenv("JWT_SECRET", "dev-only-jwt-secret-change-me"))),
         qr_token_secret=str(

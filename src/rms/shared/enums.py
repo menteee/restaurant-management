@@ -9,6 +9,8 @@ ORDER_STATUSES = ("PENDING", "ACCEPTED", "PREPARING", "READY", "SERVED", "COMPLE
 ORDER_ITEM_STATUSES = ("QUEUED", "PREPARING", "READY", "SERVED", "CANCELLED")
 REQUEST_STATUSES = ("OPEN", "ACKNOWLEDGED", "IN_PROGRESS", "RESOLVED", "ESCALATED", "CANCELLED")
 WAITLIST_STATUSES = ("WAITING", "CALLED", "SEATED", "EXPIRED", "CANCELLED")
+RESERVATION_STATUSES = ("CONFIRMED", "SEATED", "CANCELLED", "NO_SHOW")
+STAFF_ROLES = ("MANAGER", "KITCHEN", "RUNNER", "CASHIER")
 
 DEFAULT_CURRENCY = "INR"
 DEFAULT_TAX_RATE_BPS = 500  # 5.00% GST
@@ -41,13 +43,13 @@ PRIORITY_WEIGHT: dict[str, int] = {
 }
 
 REQUEST_META: dict[str, dict[str, str]] = {
-    "WATER": {"label": "Refill Water", "short": "Water", "priority": "NORMAL"},
-    "CUTLERY": {"label": "Extra Cutlery", "short": "Cutlery", "priority": "NORMAL"},
-    "NAPKINS": {"label": "Napkins & Tissue", "short": "Napkins", "priority": "LOW"},
-    "CLEAN_TABLE": {"label": "Clear & Wipe Table", "short": "Clean", "priority": "NORMAL"},
-    "BILL": {"label": "Request Bill / Assist Pay", "short": "Bill", "priority": "HIGH"},
-    "ALLERGY_HELP": {"label": "Allergy / Urgent Help", "short": "Allergy Alert", "priority": "URGENT"},
-    "STAFF_ASSIST": {"label": "Call Team Member", "short": "Help", "priority": "HIGH"},
+    "WATER": {"label": "Refill Water", "short": "Water", "priority": "NORMAL", "icon": "water"},
+    "CUTLERY": {"label": "Extra Cutlery", "short": "Cutlery", "priority": "NORMAL", "icon": "cutlery"},
+    "NAPKINS": {"label": "Napkins & Tissue", "short": "Napkins", "priority": "LOW", "icon": "napkin"},
+    "CLEAN_TABLE": {"label": "Clear & Wipe Table", "short": "Clean", "priority": "NORMAL", "icon": "clean"},
+    "BILL": {"label": "Request Bill / Assist Pay", "short": "Bill", "priority": "HIGH", "icon": "bill"},
+    "ALLERGY_HELP": {"label": "Allergy / Urgent Help", "short": "Allergy Alert", "priority": "URGENT", "icon": "alert"},
+    "STAFF_ASSIST": {"label": "Call Team Member", "short": "Help", "priority": "HIGH", "icon": "bell"},
 }
 
 STATION_LABELS: dict[str, str] = {

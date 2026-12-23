@@ -25,3 +25,9 @@ Thumbs.db
 .vscode/*
 !.vscode/launch.json
 .idea/
+
+# Local SQLite database
+data/
+*.db
+*.db-shm
+*.db-wal
