@@ -1,0 +1,17 @@
+{
+  "name": "restaurant-management",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Autonomous / minimal-staff restaurant management platform (entry detection, self-ordering, live displays, service requests, ops).",
+  "packageManager": "pnpm@9.15.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "pnpm -r --parallel dev",
+    "build": "pnpm -r build",
+    "lint": "pnpm -r lint",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test"
+  }
+}
