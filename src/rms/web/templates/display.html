@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="header">
+  <div>
+    <div class="eyebrow">Public Floor Screen</div>
+    <h1 class="title">Live Order Status &amp; Digital Menu</h1>
+    <p class="subtitle">{{ branch_name }} • Auto-updates instantly as orders are prepared and sold-out dishes change.</p>
+  </div>
+  <span class="badge badge-success">{{ occ.tablesAvailable }} Tables Open</span>
+</div>
+
+<div class="grid-2" style="margin-bottom: 18px;">
+  <section class="card stack">
+    <div class="row-between">
+      <h2>Preparing</h2>
+      <span class="badge badge-warning">{{ preparing | length }} {{ 'order' if (preparing | length) == 1 else 'orders' }}</span>
+    </div>
+    {% if not preparing %}
+      <p class="muted" style="margin:0;">All orders are currently plated.</p>
+    {% else %}
+      <div class="callout-grid">
+        {% for o in preparing %}
+          <div class="callout">
+            <div class="callout-num">{{ o.orderNumber }}</div>
+            <div class="muted" style="font-size:0.78rem;">Table {{ o.tableCode or 'Takeaway' }}</div>
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  </section>
+
+  <section class="card stack card-ready">
+    <div class="row-between">
+      <h2 style="color:#82e0ad;">Ready to Serve / Pickup</h2>
+      <span class="badge badge-success">{{ ready | length }} ready</span>
+    </div>
+    {% if not ready %}
+      <p class="muted" style="margin:0;">Fresh dishes coming off the pass shortly.</p>
+    {% else %}
+      <div class="callout-grid">
+        {% for o in ready %}
+          <div class="callout callout-ready">
+            <div class="callout-num">{{ o.orderNumber }}</div>
+            <div style="font-size:0.78rem;color:#b9ead0;">Table {{ o.tableCode or 'Counter' }}</div>
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  </section>
+</div>
+
+{% if waitlist %}
+<section class="card stack" style="margin-bottom: 18px;">
+  <div class="row-between"><h3>Waitlist Tokens</h3><span class="muted" style="font-size:0.84rem;">Est. wait: ~{{ occ.estimatedWaitMin or 10 }} min</span></div>
+  <div class="row">
+    {% for w in waitlist %}
+      <div style="padding:8px 14px;border-radius:10px;background:var(--dark-surface-2);border:1px solid {{ '#52c686' if w.status == 'CALLED' else 'var(--dark-border)' }};">
+        <strong class="mono">{{ w.tokenNumber }}</strong>
+        <span class="muted" style="font-size:0.82rem;margin-left:6px;">Party of {{ w.partySize }} • {{ 'Now Seating' if w.status == 'CALLED' else 'Waiting' }}</span>
+      </div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<section class="card stack">
+  <div class="row-between"><h2>Today's Live Menu</h2><span class="muted" style="font-size:0.82rem;">{{ avail_count }} available dishes</span></div>
+  <div class="grid-3">
+    {% for cat in categories %}
+      <div class="stack" style="gap:8px;">
+        <div class="eyebrow" style="margin:0;">{{ cat.name }}</div>
+        {% for item in menu_items if item.categoryId == cat.id and item.isAvailable %}
+          <div class="row-between" style="border-bottom:1px solid var(--dark-border);padding-bottom:6px;font-size:0.9rem;">
+            <span>{{ item.name }}</span>
+            <span class="mono muted">{{ format_money(item.priceMinor) }}</span>
+          </div>
+        {% endfor %}
+      </div>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

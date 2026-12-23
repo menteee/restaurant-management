@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="header">
+  <div>
+    <div class="eyebrow">Minimal-Staff Command Center</div>
+    <h1 class="title">Operations &amp; Manager Console</h1>
+    <p class="subtitle">Runner alerts, ready tray pickups, floor turn-overs, live 86 controls, and SLA analytics.</p>
+  </div>
+</div>
+
+<div class="grid-4" style="margin-bottom:18px;">
+  <div class="card"><div class="kpi-label">Gross Revenue</div><div class="kpi-value">{{ format_money(analytics.revenueMinor) }}</div><div class="kpi-meta">{{ analytics.totalOrders }} total orders</div></div>
+  <div class="card"><div class="kpi-label">Avg Order Value</div><div class="kpi-value">{{ format_money(analytics.avgOrderValueMinor) }}</div><div class="kpi-meta">{{ analytics.activeOrders }} active now</div></div>
+  <div class="card"><div class="kpi-label">Request SLA</div><div class="kpi-value">{{ analytics.slaCompliancePct }}%</div><div class="kpi-meta">{{ analytics.escalatedRequests }} escalated</div></div>
+  <div class="card"><div class="kpi-label">Occupancy</div><div class="kpi-value">{{ occ.utilizationPct }}%</div><div class="kpi-meta">{{ occ.tablesAvailable }} tables open</div></div>
+</div>
+
+<div class="grid-2" style="margin-bottom:18px;">
+  <section class="card stack">
+    <div class="row-between"><h2>Guest Service Requests</h2><span class="badge {{ 'badge-warning' if open_requests else 'badge-success' }}">{{ open_requests | length }} open</span></div>
+    {% if not open_requests %}
+      <p class="muted" style="margin:0;font-size:0.88rem;">Zero pending requests right now.</p>
+    {% else %}
+      {% for r in open_requests %}
+        <div style="padding:12px;border-radius:8px;background:var(--bg);border:1px solid var(--border);" class="stack">
+          <div class="row-between">
+            <span><strong class="mono">Table {{ r.tableCode }}</strong> • {{ request_meta[r.type].label }}</span>
+            <span class="badge {{ 'badge-danger' if r.status == 'ESCALATED' or r.priority == 'URGENT' else 'badge-warning' if r.priority == 'HIGH' else '' }}">{{ r.priority }} • {{ r.status }}</span>
+          </div>
+          {% if r.note %}<div class="muted" style="font-size:0.82rem;">“{{ r.note }}”</div>{% endif %}
+          <div class="row">
+            {% if r.status in ('OPEN','ESCALATED') %}
+              <form method="post" action="/ui/ops/request">
+                <input type="hidden" name="req_id" value="{{ r.id }}" />
+                <button class="btn btn-sm btn-secondary" type="submit" name="action" value="claim">Claim</button>
+              </form>
+            {% endif %}
+            <form method="post" action="/ui/ops/request">
+              <input type="hidden" name="req_id" value="{{ r.id }}" />
+              <button class="btn btn-sm btn-success" type="submit" name="action" value="resolve">Resolve</button>
+            </form>
+          </div>
+        </div>
+      {% endfor %}
+    {% endif %}
+  </section>
+
+  <section class="card stack">
+    <div class="row-between"><h2>Ready for Runner Drop</h2><span class="badge badge-success">{{ ready_orders | length }} ready</span></div>
+    {% if not ready_orders %}
+      <p class="muted" style="margin:0;font-size:0.88rem;">No finished tickets waiting at the pass.</p>
+    {% else %}
+      {% for o in ready_orders %}
+        <div class="row-between" style="padding:12px;border-radius:8px;background:var(--success-soft);border:1px solid rgba(36,106,73,0.25);">
+          <div>
+            <strong class="mono">{{ o.orderNumber }}</strong> → <strong>Table {{ o.tableCode or 'Takeaway' }}</strong>
+            <div class="muted" style="font-size:0.8rem;">{% for i in o['items'] %}{{ i.quantity }}× {{ i.nameSnapshot }}{{ ', ' if not loop.last else '' }}{% endfor %}</div>
+          </div>
+          <form method="post" action="/ui/kds/bump">
+            <input type="hidden" name="order_id" value="{{ o.id }}" />
+            <input type="hidden" name="redirect_to" value="/ops" />
+            <button class="btn btn-sm btn-success" type="submit" name="target_status" value="SERVED">Mark Served</button>
+          </form>
+        </div>
+      {% endfor %}
+    {% endif %}
+  </section>
+</div>
+
+<section class="card stack" style="margin-bottom:18px;">
+  <h2>Floor Map ({{ tables | length }} tables)</h2>
+  <div class="grid-4">
+    {% for t in tables %}
+      <div style="padding:12px;border-radius:10px;border:1px solid var(--border);background:var(--bg);" class="stack">
+        <div class="row-between">
+          <strong class="mono" style="font-size:1.05rem;">{{ t.code }}</strong>
+          <span class="badge {{ 'badge-success' if t.state == 'AVAILABLE' else 'badge-danger' if t.state == 'CLEANING' else 'badge-warning' if t.state == 'BILL_REQUESTED' else 'badge-info' }}">{{ t.state.replace('_', ' ') }}</span>
+        </div>
+        <div class="muted" style="font-size:0.78rem;">{{ t.capacity }} seats • Sensor {{ (t.occupancyConfidence * 100) | round | int }}% • QR v{{ t.qrSecretVersion }}</div>
+        <form method="post" action="/ui/ops/table" class="row">
+          <input type="hidden" name="table_id" value="{{ t.id }}" />
+          {% if t.state == 'CLEANING' %}
+            <button class="btn btn-sm btn-success" type="submit" name="state" value="AVAILABLE">Mark Clean</button>
+          {% elif t.state == 'AVAILABLE' %}
+            <button class="btn btn-sm btn-secondary" type="submit" name="state" value="OCCUPIED">Seat</button>
+          {% elif t.state in ('OCCUPIED','BILL_REQUESTED') %}
+            <button class="btn btn-sm btn-danger" type="submit" name="state" value="CLEANING">Clear</button>
+          {% endif %}
+        </form>
+      </div>
+    {% endfor %}
+  </div>
+</section>
+
+<div class="grid-2">
+  <section class="card stack">
+    <h2>Live Menu 86 Control</h2>
+    {% for item in menu_items %}
+      <div class="row-between" style="border-bottom:1px solid var(--border);padding-bottom:8px;font-size:0.86rem;">
+        <div><strong>{{ item.name }}</strong> <span class="mono muted" style="font-size:0.74rem;">{{ item.station }} • {{ format_money(item.priceMinor) }}</span></div>
+        <form method="post" action="/ui/ops/menu-toggle">
+          <input type="hidden" name="item_id" value="{{ item.id }}" />
+          <input type="hidden" name="is_available" value="{{ 'false' if item.isAvailable else 'true' }}" />
+          <button class="btn btn-sm {{ 'btn-danger' if item.isAvailable else 'btn-success' }}" type="submit">{{ 'Mark Sold Out' if item.isAvailable else 'Restore' }}</button>
+        </form>
+      </div>
+    {% endfor %}
+  </section>
+
+  <section class="card stack" style="align-self:start;">
+    <h2>Add New Dish</h2>
+    <form method="post" action="/ui/ops/menu-add" class="stack">
+      <input class="input" name="name" placeholder="Dish name (e.g., Masala Kulcha)" required />
+      <div class="row">
+        <input class="input" style="flex:1;" name="price_rupees" type="number" min="20" value="240" required />
+        <select class="select" name="station">
+          <option value="HOT">HOT</option><option value="GRILL">GRILL</option><option value="COLD">COLD</option><option value="BAR">BAR</option>
+        </select>
+      </div>
+      <select class="select" name="category_id">
+        {% for c in categories %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+      </select>
+      <button class="btn" type="submit">Publish to Live Menu</button>
+    </form>
+    <hr class="divider" />
+    <h3>Top Dishes</h3>
+    {% for ti in analytics.topItems %}
+      <div class="row-between" style="font-size:0.84rem;">
+        <span>{{ ti.name }} ({{ ti.quantity }})</span>
+        <span class="mono">{{ format_money(ti.revenueMinor) }}</span>
+      </div>
+    {% endfor %}
+  </section>
+</div>
+{% endblock %}

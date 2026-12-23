@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{{ title }} — Rasoi Flow</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23b84a27'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='Georgia,serif' font-size='18' font-weight='700' fill='%23fff'%3ER%3C/text%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,600;9..144,700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body class="{{ 'dark' if dark else '' }}">
+  <nav class="nav" aria-label="Primary surfaces">
+    <a class="brand" href="/ops">
+      <span class="brand-mark">R</span>
+      <div>
+        <span class="brand-name">Rasoi Flow</span>
+        <span class="brand-sub">Python Restaurant OS • {{ db_adapter }}</span>
+      </div>
+    </a>
+    <div class="tabs">
+      <a class="tab {{ 'active' if page == 'kiosk' else '' }}" href="/kiosk">Entry Kiosk</a>
+      <a class="tab {{ 'active' if page == 'guest' else '' }}" href="/guest">Guest Order</a>
+      <a class="tab {{ 'active' if page == 'kds' else '' }}" href="/kds">Kitchen KDS</a>
+      <a class="tab {{ 'active' if page == 'display' else '' }}" href="/display">Live Display</a>
+      <a class="tab {{ 'active' if page == 'ops' else '' }}" href="/ops">Ops Console{% if open_alert_count %} ({{ open_alert_count }}){% endif %}</a>
+    </div>
+    <span class="live-pill"><span class="live-dot" id="ws-dot"></span><span id="ws-label">Live Sync</span></span>
+  </nav>
+
+  <main class="container">
+    {% if msg %}
+      <div class="flash {{ 'flash-error' if msg_tone == 'error' else '' }}">{{ msg }}</div>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+
+  <script>
+    (function () {
+      var proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      var ws = new WebSocket(proto + '//' + location.host + '/ws?rooms=global');
+      var dot = document.getElementById('ws-dot');
+      var lbl = document.getElementById('ws-label');
+      ws.onopen = function () { if (lbl) lbl.textContent = 'Live Sync'; if (dot) dot.style.background = '#2f9b65'; };
+      ws.onclose = function () { if (lbl) lbl.textContent = 'Offline'; if (dot) dot.style.background = '#c98617'; };
+      ws.onmessage = function (ev) {
+        try {
+          var data = JSON.parse(ev.data);
+          if (data.event && data.event !== 'system.connected' && !window.__pauseAutoReload) {
+            setTimeout(function () { location.reload(); }, 180);
+          }
+        } catch (e) {}
+      };
+    })();
+  </script>
+</body>
+</html>

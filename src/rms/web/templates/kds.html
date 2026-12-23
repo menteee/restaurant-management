@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="header">
+  <div>
+    <div class="eyebrow">Kitchen Display System</div>
+    <h1 class="title">{{ station_label }}</h1>
+    <p class="subtitle">Tap individual dishes to step status (Queued → Preparing → Ready → Served), or bump the entire ticket.</p>
+  </div>
+  <div class="row">
+    <a class="tab {{ 'active' if station == 'ALL' else '' }}" href="/kds?station=ALL">ALL</a>
+    {% for st in ['HOT','GRILL','COLD','BAR'] %}
+      <a class="tab {{ 'active' if station == st else '' }}" href="/kds?station={{ st }}">{{ st }}</a>
+    {% endfor %}
+  </div>
+</div>
+
+{% if not orders %}
+  <div class="card"><p class="muted" style="margin:0;text-align:center;padding:28px;">Kitchen queue is clear — new orders will appear here live.</p></div>
+{% else %}
+  <div class="grid-3">
+    {% for ord in orders %}
+      <div class="card stack {{ 'card-ready' if ord.status == 'READY' else '' }}">
+        <div class="row-between">
+          <div class="row">
+            <span class="mono" style="font-size:1.3rem;font-weight:700;">{{ ord.orderNumber }}</span>
+            <span class="badge {{ 'badge-success' if ord.status == 'READY' else '' }}">Table {{ ord.tableCode or 'Takeaway' }}</span>
+          </div>
+          <span class="badge {{ 'badge-success' if ord.status == 'READY' else 'badge-warning' }}">{{ ord.status }}</span>
+        </div>
+        {% if ord.notes %}
+          <div style="padding:6px 10px;border-radius:8px;background:rgba(217,146,30,0.16);color:#f3c66f;font-size:0.8rem;">Note: {{ ord.notes }}</div>
+        {% endif %}
+        <div class="stack" style="gap:8px;">
+          {% for item in ord['items'] if station == 'ALL' or item.station == station %}
+            <form method="post" action="/ui/kds/item">
+              <input type="hidden" name="order_id" value="{{ ord.id }}" />
+              <input type="hidden" name="item_id" value="{{ item.id }}" />
+              <input type="hidden" name="station" value="{{ station }}" />
+              <input type="hidden" name="next_status" value="{{ 'PREPARING' if item.status == 'QUEUED' else 'READY' if item.status == 'PREPARING' else 'SERVED' }}" />
+              <button class="item-btn {{ 'is-ready' if item.status in ('READY','SERVED') else 'is-preparing' if item.status == 'PREPARING' else '' }}" type="submit">
+                <div>
+                  <div style="font-weight:600;font-size:0.9rem;">{{ item.quantity }}× {{ item.nameSnapshot }}</div>
+                  <div class="mono muted" style="font-size:0.7rem;">{{ item.station }}</div>
+                </div>
+                <span class="badge {{ 'badge-success' if item.status in ('READY','SERVED') else 'badge-warning' if item.status == 'PREPARING' else '' }}">{{ item.status }}</span>
+              </button>
+            </form>
+          {% endfor %}
+        </div>
+        <form method="post" action="/ui/kds/bump" class="row" style="margin-top:auto;">
+          <input type="hidden" name="order_id" value="{{ ord.id }}" />
+          <input type="hidden" name="station" value="{{ station }}" />
+          {% if ord.status != 'READY' %}
+            <button class="btn btn-success" style="width:100%;" type="submit" name="target_status" value="READY">Mark All Ready</button>
+          {% else %}
+            <button class="btn" style="width:100%;" type="submit" name="target_status" value="SERVED">Bump Served</button>
+          {% endif %}
+        </form>
+      </div>
+    {% endfor %}
+  </div>
+{% endif %}
+{% endblock %}

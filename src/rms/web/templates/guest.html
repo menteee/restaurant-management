@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="header">
+  <div>
+    <div class="eyebrow">Guest Self-Service</div>
+    <h1 class="title">Table {{ active_table.code }} — Digital Menu</h1>
+    <p class="subtitle">Order straight to kitchen stations, raise service requests, or simulate billing &amp; UPI QR checkout (₹0 demo data).</p>
+  </div>
+  <form method="get" action="/guest" class="row">
+    <label for="table_id" class="muted" style="font-size:0.84rem;">Table:</label>
+    <select id="table_id" name="table_id" class="select" onchange="this.form.submit()">
+      {% for t in tables %}
+        <option value="{{ t.id }}" {{ 'selected' if t.id == active_table.id else '' }}>{{ t.code }} ({{ t.capacity }}p • {{ t.state.replace('_', ' ') }})</option>
+      {% endfor %}
+    </select>
+  </form>
+</div>
+
+<div class="grid-2" style="grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr); align-items:start;">
+  <div class="stack">
+    <div class="grid-2">
+      {% for item in menu_items %}
+        <div class="card stack" style="{{ 'opacity:0.55;' if not item.isAvailable else '' }}">
+          <div class="row-between">
+            <span class="mono muted" style="font-size:0.72rem;">{{ item.station }} • {{ item.prepTimeMin }}m</span>
+            {% if not item.isAvailable %}<span class="badge badge-danger">Sold Out</span>{% endif %}
+          </div>
+          <div>
+            <h3 style="font-size:1rem;">{{ item.name }}</h3>
+            <p class="muted" style="font-size:0.84rem;margin:4px 0 0;">{{ item.description }}</p>
+          </div>
+          <form method="post" action="/ui/guest/order" class="row-between">
+            <input type="hidden" name="table_id" value="{{ active_table.id }}" />
+            <input type="hidden" name="menu_item_id" value="{{ item.id }}" />
+            <strong class="mono">{{ format_money(item.priceMinor) }}</strong>
+            <div class="row">
+              <select name="quantity" class="select" style="padding:5px 8px;">
+                <option value="1">1</option><option value="2">2</option><option value="3">3</option>
+              </select>
+              <button class="btn btn-sm" type="submit" {{ 'disabled' if not item.isAvailable else '' }}>Order</button>
+            </div>
+          </form>
+        </div>
+      {% endfor %}
+    </div>
+
+    {% if table_orders %}
+      <section class="card stack">
+        <h3>Live Orders — Table {{ active_table.code }}</h3>
+        {% for ord in table_orders %}
+          <div class="row-between" style="border-bottom:1px solid var(--border);padding-bottom:8px;font-size:0.86rem;">
+            <div>
+              <strong class="mono">{{ ord.orderNumber }}</strong>
+              <span class="muted">{% for i in ord['items'] %}{{ i.quantity }}× {{ i.nameSnapshot }}{{ ', ' if not loop.last else '' }}{% endfor %}</span>
+            </div>
+            <span class="badge {{ 'badge-success' if ord.status in ('READY','SERVED') else 'badge-warning' if ord.status == 'PREPARING' else 'badge-info' }}">{{ ord.status }}</span>
+          </div>
+        {% endfor %}
+      </section>
+    {% endif %}
+  </div>
+
+  <aside class="stack">
+    <section class="card stack">
+      <h3>Raise Request (Digital Bell)</h3>
+      <p class="muted" style="font-size:0.82rem;margin:0;">One-tap alert routed to runners for Table {{ active_table.code }}.</p>
+      <form method="post" action="/ui/guest/request" class="stack">
+        <input type="hidden" name="table_id" value="{{ active_table.id }}" />
+        <input class="input" name="note" placeholder="Optional note (e.g., cold water)" />
+        <div class="row">
+          {% for rtype, meta in request_meta.items() %}
+            <button type="submit" name="req_type" value="{{ rtype }}" class="btn btn-sm {{ 'btn-danger' if meta.priority == 'URGENT' else 'btn-secondary' }}">{{ meta.short }}</button>
+          {% endfor %}
+        </div>
+      </form>
+      {% if table_requests %}
+        <hr class="divider" />
+        {% for r in table_requests %}
+          <div class="row-between" style="font-size:0.82rem;">
+            <span><strong>{{ request_meta[r.type].short }}</strong>{% if r.assignedStaffName %} • {{ r.assignedStaffName }}{% endif %}</span>
+            <span class="badge {{ 'badge-danger' if r.status == 'ESCALATED' else 'badge-info' if r.status == 'ACKNOWLEDGED' else 'badge-warning' }}">{{ r.status }}</span>
+          </div>
+        {% endfor %}
+      {% endif %}
+    </section>
+
+    <section class="card stack">
+      <h3>Table Bill &amp; Checkout (Demo)</h3>
+      {% if bill %}
+        <div class="row-between" style="font-size:0.86rem;"><span class="muted">Subtotal</span><span class="mono">{{ format_money(bill.subtotalMinor) }}</span></div>
+        <div class="row-between" style="font-size:0.86rem;"><span class="muted">GST (5%)</span><span class="mono">{{ format_money(bill.taxMinor) }}</span></div>
+        <div class="row-between" style="font-weight:700;"><span>Total</span><span class="mono">{{ format_money(bill.totalMinor) }}</span></div>
+        <div class="mono muted" style="font-size:0.72rem;word-break:break-all;">upi://pay?pa=rasoiflow@upi&amp;am={{ "%.2f"|format(bill.totalMinor / 100) }}&amp;cu=INR</div>
+        <form method="post" action="/ui/guest/pay">
+          <input type="hidden" name="bill_id" value="{{ bill.id }}" />
+          <input type="hidden" name="table_id" value="{{ active_table.id }}" />
+          <button class="btn btn-success" style="width:100%;" type="submit">Simulate Payment &amp; Close Table</button>
+        </form>
+      {% else %}
+        <p class="muted" style="margin:0;font-size:0.84rem;">Place an order first to generate the table folio.</p>
+      {% endif %}
+    </section>
+  </aside>
+</div>
+{% endblock %}

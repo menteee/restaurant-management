@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="header">
+  <div>
+    <div class="eyebrow">Autonomous Reception</div>
+    <h1 class="title">Entry Detection &amp; Seating Kiosk</h1>
+    <p class="subtitle">Walk-in check-in paired with anonymous doorway tripwire detection. Assigns the smallest open table or issues a waitlist token.</p>
+  </div>
+</div>
+
+<div class="grid-4" style="margin-bottom: 18px;">
+  <div class="card"><div class="kpi-label">Current Occupancy</div><div class="kpi-value">{{ occ.currentHeadcount }} / {{ occ.totalCapacity }}</div><div class="kpi-meta">{{ occ.utilizationPct }}% utilized</div></div>
+  <div class="card"><div class="kpi-label">Available Tables</div><div class="kpi-value">{{ occ.tablesAvailable }}</div><div class="kpi-meta">{{ occ.tablesOccupied }} occupied • {{ occ.tablesCleaning }} cleaning</div></div>
+  <div class="card"><div class="kpi-label">Waitlist Queue</div><div class="kpi-value">{{ occ.waitlistCount }}</div><div class="kpi-meta">{% if occ.estimatedWaitMin == 0 %}Immediate seating{% else %}~{{ occ.estimatedWaitMin }} min wait{% endif %}</div></div>
+  <div class="card"><div class="kpi-label">Footfall (Last Hour)</div><div class="kpi-value">{{ occ.recentEntriesLastHour }} in</div><div class="kpi-meta">{{ occ.recentExitsLastHour }} exited</div></div>
+</div>
+
+<div class="grid-2">
+  <div class="stack">
+    <section class="card stack">
+      <h2>Seat Guests or Simulate Entry Sensor</h2>
+      <p class="muted" style="margin:0;font-size:0.88rem;">Choose party size and trigger a kiosk check-in or anonymous camera crossing event.</p>
+      <form method="post" action="/ui/kiosk/event" class="stack">
+        <div class="row">
+          <label for="party_size" style="font-weight:600;font-size:0.88rem;">Party Size:</label>
+          <select id="party_size" name="party_size" class="select">
+            {% for n in [1,2,3,4,6,8] %}<option value="{{ n }}" {{ 'selected' if n == 2 else '' }}>{{ n }} guest{{ 's' if n > 1 else '' }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="row">
+          <button class="btn" type="submit" name="action" value="kiosk_in">Seat via Kiosk</button>
+          <button class="btn btn-secondary" type="submit" name="action" value="cam_in">Simulate Camera Entry</button>
+          <button class="btn btn-danger" type="submit" name="action" value="cam_out">Simulate Exit</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card stack">
+      <h3>Join Waitlist Manually</h3>
+      <form method="post" action="/ui/kiosk/waitlist" class="row">
+        <input class="input" style="flex:1;" name="guest_label" placeholder="First name (optional)" />
+        <select name="party_size" class="select">
+          {% for n in [1,2,3,4,6,8] %}<option value="{{ n }}" {{ 'selected' if n == 2 else '' }}>{{ n }}p</option>{% endfor %}
+        </select>
+        <button class="btn btn-secondary" type="submit">Issue Token</button>
+      </form>
+    </section>
+  </div>
+
+  <div class="stack">
+    <section class="card stack">
+      <div class="row-between">
+        <h3>Recent Doorway Sensor Events</h3>
+        <span class="badge badge-success">No Video Stored</span>
+      </div>
+      {% for ev in events %}
+        <div class="row-between" style="font-size:0.84rem;border-bottom:1px solid var(--border);padding-bottom:6px;">
+          <div class="row">
+            <span class="badge {{ 'badge-success' if ev.direction == 'IN' else '' }}">{{ ev.direction }}</span>
+            <span>{{ ev.partySize }} guest(s)</span>
+            <span class="mono muted" style="font-size:0.74rem;">{{ ev.source }}</span>
+          </div>
+          <span class="mono muted" style="font-size:0.74rem;">{{ (ev.confidence * 100) | round | int }}%</span>
+        </div>
+      {% endfor %}
+    </section>
+
+    <section class="card stack">
+      <div class="row-between"><h3>Active Waitlist</h3><span class="badge">{{ waitlist | length }} waiting</span></div>
+      {% if not waitlist %}
+        <p class="muted" style="margin:0;font-size:0.86rem;">No parties currently waiting.</p>
+      {% else %}
+        {% for w in waitlist %}
+          <div class="row-between" style="font-size:0.86rem;">
+            <span><strong class="mono">{{ w.tokenNumber }}</strong> {% if w.guestLabel %}{{ w.guestLabel }} • {% endif %}Party of {{ w.partySize }}</span>
+            <span class="badge {{ 'badge-info' if w.status == 'CALLED' else 'badge-warning' }}">{{ w.status }}</span>
+          </div>
+        {% endfor %}
+      {% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}

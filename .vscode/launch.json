@@ -1,0 +1,35 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Rasoi Flow (Memory Mode)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "uvicorn",
+      "args": ["rms.main:app", "--reload", "--port", "8000"],
+      "env": {
+        "PYTHONPATH": "src",
+        "DB_ADAPTER": "memory"
+      }
+    },
+    {
+      "name": "Rasoi Flow (PostgreSQL Mode)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "uvicorn",
+      "args": ["rms.main:app", "--reload", "--port", "8000"],
+      "env": {
+        "PYTHONPATH": "src",
+        "DB_ADAPTER": "postgres",
+        "DATABASE_URL": "postgres://postgres:postgres_dev_password@localhost:5432/restaurant"
+      }
+    },
+    {
+      "name": "Vision Entry Simulator",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/services/vision/src/simulator/runner.py",
+      "args": ["--api-url", "http://localhost:8000/v1/entry/events", "--interval", "12"]
+    }
+  ]
+}

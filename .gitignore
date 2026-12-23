@@ -1,12 +1,12 @@
-# Dependencies
-node_modules/
-.pnpm-store/
-
-# Builds
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
 dist/
 build/
-.turbo/
-*.tsbuildinfo
 
 # Environment & Secrets
 .env
@@ -15,13 +15,6 @@ build/
 *.pem
 *.key
 
-# Python (services/vision)
-__pycache__/
-*.py[cod]
-.venv/
-venv/
-.pytest_cache/
-
 # Logs & OS
 logs/
 *.log
@@ -29,5 +22,6 @@ logs/
 Thumbs.db
 
 # IDE
-.vscode/
+.vscode/*
+!.vscode/launch.json
 .idea/
